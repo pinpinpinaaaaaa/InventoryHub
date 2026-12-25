@@ -1,68 +1,194 @@
 @page "/fetchproducts"
+@page "/inventory"
 @implements IDisposable
 @inject ProductService ProductService
 
-<PageTitle>Product List | InventoryHub</PageTitle>
+<PageTitle>Inventory | InventoryHub</PageTitle>
 
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <h1 class="mb-0">Product List</h1>
-    <button class="btn btn-outline-primary" @onclick="() => LoadAsync(forceRefresh: true)" disabled="@isLoading">
-        @(isLoading ? "Loading..." : "Refresh")
-    </button>
+<section class="dash-hero">
+    <div class="dash-hero-inner">
+        <div>
+            <p class="hero-kicker">dashboard</p>
+            <h1>Inventory</h1>
+        </div>
+        <div class="dash-actions">
+            <button class="btn-pill btn-pill-light" @onclick="() => LoadAsync(forceRefresh: true)" disabled="@isLoading">
+                @(isLoading ? "Loading..." : "Refresh")
+            </button>
+            <button class="btn-pill" @onclick="OpenCreate" disabled="@(categories.Count == 0)">+ Add product</button>
+        </div>
+    </div>
+</section>
+
+<div class="dash-body">
+    @if (toast is not null)
+    {
+        <div class="toast-note" role="status">@toast</div>
+    }
+
+    @if (isLoading && products is null)
+    {
+        <div class="empty-state">Loading products...</div>
+    }
+    else if (errorMessage is not null)
+    {
+        <div class="alert alert-danger" role="alert">@errorMessage</div>
+    }
+    else if (products is not null)
+    {
+        <div class="stat-grid">
+            <div class="stat-tile"><span>Total products</span><strong>@products.Count</strong></div>
+            <div class="stat-tile"><span>Inventory value</span><strong>@products.Sum(p => p.Price * p.Stock).ToString("C0", Culture)</strong></div>
+            <div class="stat-tile tile-amber"><span>Low stock</span><strong>@products.Count(p => p.Stock > 0 && p.Stock <= LowStockLimit)</strong></div>
+            <div class="stat-tile tile-rose"><span>Out of stock</span><strong>@products.Count(p => p.Stock == 0)</strong></div>
+        </div>
+
+        <div class="toolbar">
+            <label class="visually-hidden" for="search">Search products</label>
+            <input id="search" class="form-control" placeholder="Search products" @bind="searchTerm" @bind:event="oninput" />
+
+            <label class="visually-hidden" for="categoryFilter">Filter by category</label>
+            <select id="categoryFilter" class="form-select" @bind="categoryFilter">
+                <option value="0">All categories</option>
+                @foreach (var category in categories)
+                {
+                    <option value="@category.Id">@category.Name</option>
+                }
+            </select>
+        </div>
+
+        @if (FilteredProducts.Count == 0)
+        {
+            <div class="empty-state">No products match your filters.</div>
+        }
+        else
+        {
+            <div class="table-card">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th scope="col">Product</th>
+                            <th scope="col">Category</th>
+                            <th scope="col" class="text-end">Price</th>
+                            <th scope="col" class="text-end">Stock</th>
+                            <th scope="col"><span class="visually-hidden">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var product in FilteredProducts)
+                        {
+                            <tr @key="product.Id">
+                                <td class="fw-semibold">@product.Name</td>
+                                <td><span class="category-chip">@(product.Category?.Name ?? "Uncategorized")</span></td>
+                                <td class="text-end">@product.Price.ToString("C", Culture)</td>
+                                <td class="text-end">
+                                    <span class="stock-badge @StockClass(product.Stock)">@StockLabel(product.Stock)</span>
+                                </td>
+                                <td class="text-end text-nowrap">
+                                    <button class="btn-icon" @onclick="() => OpenEdit(product)" aria-label="@($"Edit {product.Name}")">Edit</button>
+                                    <button class="btn-icon btn-icon-danger" @onclick="() => OpenDelete(product)" aria-label="@($"Delete {product.Name}")">Delete</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
 </div>
 
-@if (isLoading && products is null)
+@if (formOpen)
 {
-    <p><em>Loading products...</em></p>
-}
-else if (errorMessage is not null)
-{
-    <div class="alert alert-danger" role="alert">@errorMessage</div>
-}
-else if (products is { Count: 0 })
-{
-    <p class="alert alert-secondary">No products found.</p>
-}
-else if (products is not null)
-{
-    <table class="table table-striped align-middle">
-        <thead>
-            <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Category</th>
-                <th scope="col" class="text-end">Price</th>
-                <th scope="col" class="text-end">Stock</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var product in products)
+    <div class="modal-backdrop-custom" @onclick="CloseForm"></div>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="formTitle">
+        <h2 id="formTitle">@(editingId is null ? "Add product" : "Edit product")</h2>
+        <EditForm Model="form" OnValidSubmit="SaveAsync">
+            <DataAnnotationsValidator />
+
+            <div class="mb-3">
+                <label class="form-label" for="name">Name</label>
+                <InputText id="name" class="form-control" @bind-Value="form.Name" />
+                <ValidationMessage For="() => form.Name" />
+            </div>
+            <div class="row g-3 mb-3">
+                <div class="col-6">
+                    <label class="form-label" for="price">Price (USD)</label>
+                    <InputNumber id="price" class="form-control" @bind-Value="form.Price" step="0.01" />
+                    <ValidationMessage For="() => form.Price" />
+                </div>
+                <div class="col-6">
+                    <label class="form-label" for="stock">Stock</label>
+                    <InputNumber id="stock" class="form-control" @bind-Value="form.Stock" />
+                    <ValidationMessage For="() => form.Stock" />
+                </div>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="category">Category</label>
+                <InputSelect id="category" class="form-select" @bind-Value="form.CategoryId">
+                    <option value="0">Choose a category</option>
+                    @foreach (var category in categories)
+                    {
+                        <option value="@category.Id">@category.Name</option>
+                    }
+                </InputSelect>
+                <ValidationMessage For="() => form.CategoryId" />
+            </div>
+
+            @if (formError is not null)
             {
-                <tr @key="product.Id">
-                    <td>@product.Name</td>
-                    <td>@(product.Category?.Name ?? "Uncategorized")</td>
-                    <td class="text-end">@product.Price.ToString("C", Culture)</td>
-                    <td class="text-end">
-                        @if (product.Stock == 0)
-                        {
-                            <span class="badge bg-danger">Out of stock</span>
-                        }
-                        else
-                        {
-                            @product.Stock
-                        }
-                    </td>
-                </tr>
+                <p class="alert alert-danger py-2" role="alert">@formError</p>
             }
-        </tbody>
-    </table>
+
+            <div class="modal-actions">
+                <button type="button" class="btn-pill btn-pill-light" @onclick="CloseForm">Cancel</button>
+                <button type="submit" class="btn-pill btn-pill-teal" disabled="@isSaving">@(isSaving ? "Saving..." : "Save")</button>
+            </div>
+        </EditForm>
+    </div>
+}
+
+@if (deleteTarget is not null)
+{
+    <div class="modal-backdrop-custom" @onclick="() => deleteTarget = null"></div>
+    <div class="modal-card modal-sm" role="alertdialog" aria-modal="true" aria-labelledby="deleteTitle">
+        <h2 id="deleteTitle">Delete product?</h2>
+        <p><strong>@deleteTarget.Name</strong> will be removed from your inventory.</p>
+        @if (formError is not null)
+        {
+            <p class="alert alert-danger py-2" role="alert">@formError</p>
+        }
+        <div class="modal-actions">
+            <button type="button" class="btn-pill btn-pill-light" @onclick="() => deleteTarget = null">Cancel</button>
+            <button type="button" class="btn-pill btn-pill-danger" @onclick="DeleteAsync" disabled="@isSaving">Delete</button>
+        </div>
+    </div>
 }
 
 @code {
+    private const int LowStockLimit = 5;
     private static readonly System.Globalization.CultureInfo Culture = System.Globalization.CultureInfo.GetCultureInfo("en-US");
+
     private IReadOnlyList<Product>? products;
+    private IReadOnlyList<Category> categories = [];
     private string? errorMessage;
+    private string? toast;
     private bool isLoading;
     private CancellationTokenSource? cts;
+
+    private string searchTerm = string.Empty;
+    private int categoryFilter;
+
+    private bool formOpen;
+    private int? editingId;
+    private ProductInput form = new();
+    private string? formError;
+    private bool isSaving;
+    private Product? deleteTarget;
+
+    private List<Product> FilteredProducts => (products ?? [])
+        .Where(p => categoryFilter == 0 || p.Category?.Id == categoryFilter)
+        .Where(p => string.IsNullOrWhiteSpace(searchTerm) || p.Name.Contains(searchTerm, StringComparison.OrdinalIgnoreCase))
+        .ToList();
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -77,6 +203,7 @@ else if (products is not null)
 
         try
         {
+            categories = await ProductService.GetCategoriesAsync(cts.Token);
             products = await ProductService.GetProductsAsync(forceRefresh, cts.Token);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
@@ -100,6 +227,97 @@ else if (products is not null)
             isLoading = false;
         }
     }
+
+    private void OpenCreate()
+    {
+        editingId = null;
+        form = new ProductInput();
+        formError = null;
+        formOpen = true;
+    }
+
+    private void OpenEdit(Product product)
+    {
+        editingId = product.Id;
+        form = ProductInput.From(product);
+        formError = null;
+        formOpen = true;
+    }
+
+    private void OpenDelete(Product product)
+    {
+        formError = null;
+        deleteTarget = product;
+    }
+
+    private void CloseForm()
+    {
+        formOpen = false;
+        formError = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        isSaving = true;
+        formError = null;
+
+        var result = editingId is int id
+            ? await ProductService.UpdateAsync(id, form)
+            : await ProductService.CreateAsync(form);
+
+        isSaving = false;
+
+        if (!result.Success)
+        {
+            formError = result.Error;
+            return;
+        }
+
+        var saved = form.Name;
+        formOpen = false;
+        await LoadAsync(forceRefresh: true);
+        _ = ShowToastAsync(editingId is null ? $"{saved} was added." : $"{saved} was updated.");
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (deleteTarget is null)
+        {
+            return;
+        }
+
+        isSaving = true;
+        formError = null;
+        var name = deleteTarget.Name;
+        var result = await ProductService.DeleteAsync(deleteTarget.Id);
+        isSaving = false;
+
+        if (!result.Success)
+        {
+            formError = result.Error;
+            return;
+        }
+
+        deleteTarget = null;
+        await LoadAsync(forceRefresh: true);
+        _ = ShowToastAsync($"{name} was deleted.");
+    }
+
+    private async Task ShowToastAsync(string message)
+    {
+        toast = message;
+        await InvokeAsync(StateHasChanged);
+        await Task.Delay(3000);
+        if (toast == message)
+        {
+            toast = null;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private static string StockClass(int stock) => stock == 0 ? "stock-out" : stock <= LowStockLimit ? "stock-low" : "stock-ok";
+
+    private static string StockLabel(int stock) => stock == 0 ? "Out of stock" : stock <= LowStockLimit ? $"{stock} left" : stock.ToString("N0");
 
     public void Dispose()
     {

@@ -1,34 +1,26 @@
-<div class="top-row ps-3 navbar navbar-dark">
-    <div class="container-fluid">
-        <a class="navbar-brand" href="">InventoryHub</a>
-        <button title="Navigation menu" class="navbar-toggler" @onclick="ToggleNavMenu">
-            <span class="navbar-toggler-icon"></span>
-        </button>
-    </div>
-</div>
+<header class="topbar">
+    <a class="brand" href="">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M16 3 L29 10 L16 17 L3 10 Z" fill="#14b8a6" />
+            <path d="M3 10 L16 17 L16 30 L3 23 Z" fill="#0f766e" />
+            <path d="M29 10 L16 17 L16 30 L29 23 Z" fill="#134e4a" />
+        </svg>
+        <span>inventory<strong>hub</strong></span>
+    </a>
 
-<div class="@NavMenuCssClass nav-scrollable" @onclick="ToggleNavMenu">
-    <nav class="flex-column">
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Home
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="fetchproducts">
-                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Products
-            </NavLink>
-        </div>
+    <button class="menu-toggle" type="button" aria-expanded="@(!collapsed)" aria-controls="main-nav" @onclick="Toggle">Menu</button>
+
+    <nav id="main-nav" class="nav-links @(collapsed ? "" : "open")" @onclick="Close">
+        <NavLink href="" Match="NavLinkMatch.All">Home</NavLink>
+        <NavLink href="fetchproducts">Inventory</NavLink>
+        <a class="btn-pill" href="fetchproducts">Open dashboard</a>
     </nav>
-</div>
+</header>
 
 @code {
-    private bool collapseNavMenu = true;
+    private bool collapsed = true;
 
-    private string? NavMenuCssClass => collapseNavMenu ? "collapse" : null;
+    private void Toggle() => collapsed = !collapsed;
 
-    private void ToggleNavMenu()
-    {
-        collapseNavMenu = !collapseNavMenu;
-    }
+    private void Close() => collapsed = true;
 }

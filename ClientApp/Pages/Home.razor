@@ -1,7 +1,132 @@
 @page "/"
+@inject ProductService ProductService
 
-<PageTitle>InventoryHub</PageTitle>
+<PageTitle>InventoryHub | Smart stock for small businesses</PageTitle>
 
-<h1>InventoryHub</h1>
-<p class="lead">Inventory management for small businesses.</p>
-<p>Open the <a href="fetchproducts">Product List</a> to see live data from the ServerApp API.</p>
+<section class="hero">
+    <div class="cloud cloud-1" aria-hidden="true"></div>
+    <div class="cloud cloud-2" aria-hidden="true"></div>
+    <div class="sun" aria-hidden="true"></div>
+
+    <div class="hero-inner">
+        <p class="hero-kicker">smart stock for small businesses</p>
+        <h1 class="hero-title">Inventory<span>Hub</span></h1>
+        <p class="hero-sub">Track products, prices and stock levels in one place</p>
+        <div class="hero-actions">
+            <a class="btn-pill btn-pill-lg" href="fetchproducts">Open dashboard</a>
+            <a class="btn-pill btn-pill-lg btn-pill-light" href="#features">See features</a>
+        </div>
+
+        <dl class="hero-stats" aria-live="polite">
+            <div><dt>@Show(products?.Count)</dt><dd>Products</dd></div>
+            <div><dt>@Show(products?.Select(p => p.Category?.Id).Distinct().Count())</dt><dd>Categories</dd></div>
+            <div><dt>@Show(products?.Sum(p => p.Stock))</dt><dd>Units in stock</dd></div>
+            <div><dt>@Show(products?.Count(p => p.Stock <= LowStockLimit))</dt><dd>Need restock</dd></div>
+        </dl>
+        @if (apiOffline)
+        {
+            <p class="hero-note">Start ServerApp to see live numbers.</p>
+        }
+    </div>
+
+    <svg class="warehouse" viewBox="0 0 1440 280" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+        <path d="M0 210 Q240 160 480 200 T960 195 T1440 185 V280 H0 Z" fill="#a7e3d6" />
+        <g>
+            <path d="M360 250 V120 L560 60 L760 120 V250 Z" fill="#0f766e" />
+            <path d="M340 125 L560 52 L780 125 L770 138 L560 70 L350 138 Z" fill="#134e4a" />
+            <rect x="470" y="160" width="180" height="90" fill="#134e4a" />
+            <g stroke="#0f766e" stroke-width="4"><line x1="470" y1="182" x2="650" y2="182" /><line x1="470" y1="204" x2="650" y2="204" /><line x1="470" y1="226" x2="650" y2="226" /></g>
+            <rect x="395" y="150" width="45" height="30" rx="4" fill="#ccfbf1" />
+            <rect x="680" y="150" width="45" height="30" rx="4" fill="#ccfbf1" />
+        </g>
+        <g>
+            <rect x="840" y="110" width="12" height="140" fill="#1e3a5f" />
+            <rect x="1040" y="110" width="12" height="140" fill="#1e3a5f" />
+            <rect x="840" y="150" width="212" height="8" fill="#1e3a5f" />
+            <rect x="840" y="200" width="212" height="8" fill="#1e3a5f" />
+            <rect x="862" y="118" width="44" height="32" rx="3" fill="#f59e0b" />
+            <rect x="912" y="126" width="36" height="24" rx="3" fill="#fb7185" />
+            <rect x="956" y="114" width="52" height="36" rx="3" fill="#38bdf8" />
+            <rect x="862" y="166" width="58" height="34" rx="3" fill="#a78bfa" />
+            <rect x="928" y="172" width="40" height="28" rx="3" fill="#f59e0b" />
+            <rect x="976" y="168" width="50" height="32" rx="3" fill="#34d399" />
+            <rect x="868" y="216" width="46" height="34" rx="3" fill="#38bdf8" />
+            <rect x="922" y="222" width="54" height="28" rx="3" fill="#fb7185" />
+        </g>
+        <g>
+            <rect x="120" y="170" width="150" height="70" rx="8" fill="#f8fafc" />
+            <path d="M270 190 H315 L340 215 V240 H270 Z" fill="#14b8a6" />
+            <rect x="285" y="196" width="26" height="18" rx="3" fill="#ccfbf1" />
+            <text x="195" y="212" text-anchor="middle" font-family="Fredoka, sans-serif" font-size="20" font-weight="700" fill="#0f766e">HUB</text>
+            <circle cx="160" cy="245" r="15" fill="#1e293b" /><circle cx="160" cy="245" r="6" fill="#94a3b8" />
+            <circle cx="300" cy="245" r="15" fill="#1e293b" /><circle cx="300" cy="245" r="6" fill="#94a3b8" />
+        </g>
+        <g fill="#15803d">
+            <path d="M60 250 l18 -50 l18 50 Z" /><path d="M790 250 l14 -40 l14 40 Z" />
+            <path d="M1120 250 l18 -50 l18 50 Z" /><path d="M1350 250 l14 -40 l14 40 Z" />
+        </g>
+        <rect x="0" y="248" width="1440" height="32" fill="#f0fdfa" />
+    </svg>
+</section>
+
+<section id="features" class="landing-section">
+    <h2 class="section-title">Everything your stock needs</h2>
+    <p class="section-lead">InventoryHub connects a Blazor front-end to a fast Minimal API, so your numbers are always current.</p>
+
+    <div class="feature-grid">
+        <article class="feature-card">
+            <span class="feature-icon icon-teal" aria-hidden="true">&#9638;</span>
+            <h3>Live product list</h3>
+            <p>See every product with its category, price and stock, pulled straight from the API.</p>
+        </article>
+        <article class="feature-card">
+            <span class="feature-icon icon-amber" aria-hidden="true">&#9888;</span>
+            <h3>Low stock alerts</h3>
+            <p>Items running low or sold out are flagged automatically so you can restock in time.</p>
+        </article>
+        <article class="feature-card">
+            <span class="feature-icon icon-sky" aria-hidden="true">&#9998;</span>
+            <h3>Add, edit and delete</h3>
+            <p>Manage products with validated forms. Invalid data never reaches your inventory.</p>
+        </article>
+        <article class="feature-card">
+            <span class="feature-icon icon-rose" aria-hidden="true">&#9889;</span>
+            <h3>Built for speed</h3>
+            <p>Server caching, compressed responses and client-side caching keep the app fast.</p>
+        </article>
+    </div>
+</section>
+
+<section class="landing-section steps-section">
+    <h2 class="section-title">How it works</h2>
+    <ol class="steps">
+        <li><strong>1</strong><span>ServerApp exposes product data as clean, structured JSON.</span></li>
+        <li><strong>2</strong><span>ClientApp fetches it with HttpClient and renders it instantly.</span></li>
+        <li><strong>3</strong><span>Every change you make is validated and saved through the API.</span></li>
+    </ol>
+</section>
+
+<section class="cta-band">
+    <h2>Ready to check your stock?</h2>
+    <a class="btn-pill btn-pill-lg btn-pill-light" href="fetchproducts">Go to inventory</a>
+</section>
+
+@code {
+    private const int LowStockLimit = 5;
+    private IReadOnlyList<Product>? products;
+    private bool apiOffline;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            products = await ProductService.GetProductsAsync();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            apiOffline = true;
+        }
+    }
+
+    private static string Show(int? value) => value?.ToString("N0") ?? "-";
+}

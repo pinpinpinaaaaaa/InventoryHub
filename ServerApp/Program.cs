@@ -1,6 +1,8 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.Extensions.Caching.Memory;
 using ServerApp.Models;
+using ServerApp.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -10,10 +12,11 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("ClientApp", policy => policy
         .WithOrigins(allowedOrigins)
-        .WithMethods("GET")
+        .WithMethods("GET", "POST", "PUT", "DELETE")
         .AllowAnyHeader());
 });
 
+builder.Services.AddSingleton<ProductStore>();
 builder.Services.AddMemoryCache();
 builder.Services.AddResponseCompression(options =>
 {
@@ -29,24 +32,82 @@ app.UseCors("ClientApp");
 
 const string ProductCacheKey = "productlist";
 
-app.MapGet("/api/productlist", (IMemoryCache cache, HttpContext context) =>
+var products = app.MapGroup("/api/productlist");
+
+products.MapGet("/", (ProductStore store, IMemoryCache cache) =>
 {
-    var products = cache.GetOrCreate(ProductCacheKey, entry =>
+    var list = cache.GetOrCreate(ProductCacheKey, entry =>
     {
         entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5);
-        return LoadProducts();
+        return store.GetAll();
     });
 
-    context.Response.Headers.CacheControl = "public, max-age=60";
-    return Results.Ok(products);
+    return Results.Ok(list);
 });
+
+products.MapGet("/{id:int}", (int id, ProductStore store) =>
+    store.Get(id) is { } product
+        ? Results.Ok(product)
+        : Results.NotFound(new { message = $"Product {id} was not found." }));
+
+products.MapPost("/", (ProductInput input, ProductStore store, IMemoryCache cache) =>
+{
+    if (Validate(input, store) is { } errors)
+    {
+        return Results.ValidationProblem(errors);
+    }
+
+    var product = store.Add(input, store.FindCategory(input.CategoryId)!);
+    cache.Remove(ProductCacheKey);
+    return Results.Created($"/api/productlist/{product.Id}", product);
+});
+
+products.MapPut("/{id:int}", (int id, ProductInput input, ProductStore store, IMemoryCache cache) =>
+{
+    if (Validate(input, store) is { } errors)
+    {
+        return Results.ValidationProblem(errors);
+    }
+
+    var product = store.Update(id, input, store.FindCategory(input.CategoryId)!);
+    if (product is null)
+    {
+        return Results.NotFound(new { message = $"Product {id} was not found." });
+    }
+
+    cache.Remove(ProductCacheKey);
+    return Results.Ok(product);
+});
+
+products.MapDelete("/{id:int}", (int id, ProductStore store, IMemoryCache cache) =>
+{
+    if (!store.Delete(id))
+    {
+        return Results.NotFound(new { message = $"Product {id} was not found." });
+    }
+
+    cache.Remove(ProductCacheKey);
+    return Results.NoContent();
+});
+
+app.MapGet("/api/categories", (ProductStore store) => Results.Ok(store.Categories));
 
 app.Run();
 
-static IReadOnlyList<Product> LoadProducts() =>
-[
-    new(1, "Laptop", 1200.50m, 25, new Category(101, "Electronics")),
-    new(2, "Headphones", 50.00m, 100, new Category(102, "Accessories")),
-    new(3, "Office Chair", 189.99m, 12, new Category(103, "Furniture")),
-    new(4, "Wireless Mouse", 24.90m, 0, new Category(102, "Accessories"))
-];
+static Dictionary<string, string[]>? Validate(ProductInput input, ProductStore store)
+{
+    var results = new List<ValidationResult>();
+    Validator.TryValidateObject(input, new ValidationContext(input), results, validateAllProperties: true);
+
+    var errors = results
+        .SelectMany(r => r.MemberNames.DefaultIfEmpty(string.Empty), (r, member) => new { member, r.ErrorMessage })
+        .GroupBy(x => x.member)
+        .ToDictionary(g => g.Key, g => g.Select(x => x.ErrorMessage ?? "Invalid value.").ToArray());
+
+    if (input.CategoryId > 0 && store.FindCategory(input.CategoryId) is null)
+    {
+        errors[nameof(ProductInput.CategoryId)] = ["The selected category does not exist."];
+    }
+
+    return errors.Count == 0 ? null : errors;
+}
