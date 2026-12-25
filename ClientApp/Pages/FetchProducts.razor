@@ -1,0 +1,109 @@
+@page "/fetchproducts"
+@implements IDisposable
+@inject ProductService ProductService
+
+<PageTitle>Product List | InventoryHub</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="mb-0">Product List</h1>
+    <button class="btn btn-outline-primary" @onclick="() => LoadAsync(forceRefresh: true)" disabled="@isLoading">
+        @(isLoading ? "Loading..." : "Refresh")
+    </button>
+</div>
+
+@if (isLoading && products is null)
+{
+    <p><em>Loading products...</em></p>
+}
+else if (errorMessage is not null)
+{
+    <div class="alert alert-danger" role="alert">@errorMessage</div>
+}
+else if (products is { Count: 0 })
+{
+    <p class="alert alert-secondary">No products found.</p>
+}
+else if (products is not null)
+{
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Category</th>
+                <th scope="col" class="text-end">Price</th>
+                <th scope="col" class="text-end">Stock</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var product in products)
+            {
+                <tr @key="product.Id">
+                    <td>@product.Name</td>
+                    <td>@(product.Category?.Name ?? "Uncategorized")</td>
+                    <td class="text-end">@product.Price.ToString("C", Culture)</td>
+                    <td class="text-end">
+                        @if (product.Stock == 0)
+                        {
+                            <span class="badge bg-danger">Out of stock</span>
+                        }
+                        else
+                        {
+                            @product.Stock
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Culture = System.Globalization.CultureInfo.GetCultureInfo("en-US");
+    private IReadOnlyList<Product>? products;
+    private string? errorMessage;
+    private bool isLoading;
+    private CancellationTokenSource? cts;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync(bool forceRefresh = false)
+    {
+        cts?.Cancel();
+        cts?.Dispose();
+        cts = new CancellationTokenSource();
+
+        isLoading = true;
+        errorMessage = null;
+
+        try
+        {
+            products = await ProductService.GetProductsAsync(forceRefresh, cts.Token);
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (HttpRequestException)
+        {
+            errorMessage = "Could not reach the server. Make sure ServerApp is running and try again.";
+        }
+        catch (TaskCanceledException)
+        {
+            errorMessage = "The server took too long to respond. Please try again.";
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            errorMessage = "The server returned data in an unexpected format.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        cts?.Cancel();
+        cts?.Dispose();
+    }
+}
